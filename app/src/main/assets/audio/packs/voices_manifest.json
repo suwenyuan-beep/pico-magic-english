@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "defaultEnVoiceId": "en_us_heart",
+  "defaultZhVoiceId": "zh_cn_xiaoxiao",
+  "voices": [
+    {
+      "id": "en_us_heart",
+      "lang": "EN",
+      "displayName": "Heart 美式女声",
+      "accent": "美式女声",
+      "engine": "kokoro",
+      "packFile": "en_us_heart.elap",
+      "codec": "ogg_opus",
+      "clipCount": 16891
+    },
+    {
+      "id": "en_us_bella",
+      "lang": "EN",
+      "displayName": "Bella 美式女声",
+      "accent": "美式女声",
+      "engine": "kokoro",
+      "packFile": "en_us_bella.elap",
+      "codec": "ogg_opus",
+      "clipCount": 16891
+    },
+    {
+      "id": "zh_cn_xiaoxiao",
+      "lang": "ZH",
+      "displayName": "晓晓 中文女声",
+      "accent": "中文女声",
+      "engine": "edge-tts",
+      "packFile": "zh_cn_xiaoxiao.elap",
+      "codec": "ogg_opus",
+      "clipCount": 13794
+    }
+  ]
+}

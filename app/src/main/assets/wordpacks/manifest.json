@@ -1,0 +1,37 @@
+{
+  "books": [
+    {
+      "bookId": "en_cet4",
+      "language": "EN",
+      "title": "大学英语四级 · CET-4",
+      "subtitle": "高频核心词根与听力情景",
+      "accentHex": "#2B6CB0",
+      "totalUnits": 228,
+      "wordsPerUnit": 20,
+      "totalWords": 4550,
+      "fileName": "en_cet4.json"
+    },
+    {
+      "bookId": "en_cet6",
+      "language": "EN",
+      "title": "大学英语六级 · CET-6",
+      "subtitle": "高阶学术与真题高频词汇",
+      "accentHex": "#C88A28",
+      "totalUnits": 202,
+      "wordsPerUnit": 20,
+      "totalWords": 4035,
+      "fileName": "en_cet6.json"
+    },
+    {
+      "bookId": "en_kaoyan",
+      "language": "EN",
+      "title": "考研英语 · 核心5500精粹",
+      "subtitle": "长难句与熟词僻义突破",
+      "accentHex": "#5A67D8",
+      "totalUnits": 254,
+      "wordsPerUnit": 20,
+      "totalWords": 5064,
+      "fileName": "en_kaoyan.json"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+# Gradle files
+.gradle/
+build/
+
+# Local configuration file (sdk path, etc)
+local.properties
+
+# Log/OS Files
+*.log
+.DS_Store
+
+# Android Studio generated files and folders
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+output.json
+
+# IntelliJ
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore files
+*.jks
+*.keystore
+keystore.properties
+
+# Google Services (e.g. APIs or Firebase)
+google-services.json
+
+# Android Profiling
+*.hprof
+.kotlin/
+
+# Local Python TTS/asset build environments & temp outputs
+tools/cache/
+tools/.venv*/
+tools/__pycache__/
+tools/audition_*/
+*.pyc
+
+# Always keep Gradle Wrapper jar
+!gradle/wrapper/gradle-wrapper.jar
