@@ -1889,17 +1889,39 @@ class VoiceCannonController private constructor(
 
     private fun buildExtrudedStyle(
         displayText: String,
-        @Suppress("UNUSED_PARAMETER") isMatchedEn: Boolean,
-    ): Text3DStyle = Text3DMetallicPalette.buildStyle(
-        textSizePx = 92f,
-        depthMeters = 0.028f,
-        scaleMeters = adaptiveScaleForPhrase(displayText),
-        requestedColor = latestState.settings.shadowingTextColor,
-        emissiveBoost = 1.05f,
-    )
+        isMatchedEn: Boolean,
+    ): Text3DStyle {
+        val face = if (isMatchedEn) {
+            Color4(0.98f, 0.84f, 0.24f, 1f)
+        } else {
+            Color4(0.32f, 0.88f, 1.0f, 1f)
+        }
+        val side = if (isMatchedEn) {
+            Color4(0.46f, 0.30f, 0.06f, 1f)
+        } else {
+            Color4(0.10f, 0.34f, 0.48f, 1f)
+        }
+        return Text3DStyle(
+            textSizePx = 88f,
+            depthMeters = 0.026f,
+            scaleMeters = adaptiveScaleForPhrase(displayText),
+            faceColor = face,
+            faceEmissiveColor = face,
+            faceEmissiveIntensity = 0.28f,
+            sideColor = side,
+            sideEmissiveColor = side,
+            sideEmissiveIntensity = 0.06f,
+            accentGlowColor = if (isMatchedEn) COLOR_GOLD_GLOW else COLOR_CYAN_GLOW,
+            metallic = 0.08f,
+            roughness = 0.50f,
+            sideMetallic = 0.12f,
+            sideRoughness = 0.56f,
+            lowPolyFlatSides = true,
+        )
+    }
 
-    private fun resolveShadowingTypeface(style: ShadowingFontStyle): Typeface =
-        Text3DMetallicPalette.resolveTypeface(context, style)
+    private fun resolveShadowingTypeface(@Suppress("UNUSED_PARAMETER") style: ShadowingFontStyle): Typeface =
+        Typeface.DEFAULT_BOLD
 
     private fun addTexturedWordPlane(
         group: Entity,
@@ -4174,7 +4196,12 @@ class VoiceCannonController private constructor(
 
             if (fl.isFloatingIdle) {
                 fl.floatingAgeSec += dt
-                if (fl.floatingAgeSec >= AGENT_FLOATING_AMMO_TTL_SEC) {
+                val idleTtl = if (fl.isKamehameha) {
+                    (3.0f - fl.flightAgeSec).coerceAtLeast(0f)
+                } else {
+                    AGENT_FLOATING_AMMO_TTL_SEC
+                }
+                if (fl.floatingAgeSec >= idleTtl) {
                     destroyEntitySafely(fl.entity)
                     iter.remove()
                     continue
@@ -5344,9 +5371,9 @@ class VoiceCannonController private constructor(
         val fx = (-sin(yawRad)).toFloat()
         val fz = (-cos(yawRad)).toFloat()
         val pos = Vector3(
-            x = headPos.x + fx * 0.78f,
-            y = (headPos.y - 0.29f).coerceIn(0.65f, 1.85f),
-            z = headPos.z + fz * 0.78f,
+            x = headPos.x + fx * 0.45f,
+            y = headPos.y - 0.36f,
+            z = headPos.z + fz * 0.45f,
         )
         return pos to EulerAngles(-28f, yawDeg, 0f)
     }
@@ -5419,18 +5446,18 @@ class VoiceCannonController private constructor(
 
         for ((r, g, b) in RAINBOW_RGB_PALETTE) {
             val baseColor = Color4(r, g, b, 1f)
-            val sideColor = Color4(r * 0.26f, g * 0.26f, b * 0.26f, 1f)
+            val sideColor = Color4(r * 0.42f, g * 0.42f, b * 0.42f, 1f)
             val capMat = PhysicallyBasedMaterial.create(BlendingMode.OPAQUE).apply {
                 setBaseColor(baseColor)
-                setEmissiveColor(Color4(r * 0.18f, g * 0.18f, b * 0.18f, 1f))
-                setMetallic(0.34f)
-                setRoughness(0.38f)
+                setEmissiveColor(Color4(r * 0.24f, g * 0.24f, b * 0.24f, 1f))
+                setMetallic(0.08f)
+                setRoughness(0.50f)
             }.also { it.toGlobal() }
             val sideMat = PhysicallyBasedMaterial.create(BlendingMode.OPAQUE).apply {
                 setBaseColor(sideColor)
-                setEmissiveColor(Color4(0f, 0f, 0f, 1f))
-                setMetallic(0.85f)
-                setRoughness(0.34f)
+                setEmissiveColor(Color4(r * 0.06f, g * 0.06f, b * 0.06f, 1f))
+                setMetallic(0.12f)
+                setRoughness(0.56f)
             }.also { it.toGlobal() }
             rapidRainbowPool.add(RapidColorPair(baseColor, capMat, sideMat))
         }
@@ -6121,7 +6148,7 @@ class VoiceCannonController private constructor(
                 applyBodyTransform(body)
                 continue
             }
-            if ((body.isGravityBlasted || body.isAgentCardCannon) && body.ageSec >= 2.0f) {
+            if ((body.isGravityBlasted || body.isAgentCardCannon) && body.ageSec >= 3.0f) {
                 body.alive = false
                 continue
             }
@@ -6810,9 +6837,9 @@ class VoiceCannonController private constructor(
         sample: HandGravityGestureMath.HandJointSample?,
         fallbackForward: Vector3,
     ): Vector3 {
-        val pNorm = sample?.palmNormal
-        return if (pNorm != null && (pNorm.x * pNorm.x + pNorm.y * pNorm.y + pNorm.z * pNorm.z) > 0.01f) {
-            normalizeVector(Vector3(pNorm.x, pNorm.y, pNorm.z))
+        val adjusted = sample?.let { HandGravityGestureMath.computeAdjustedPalmAimDir(it) }
+        return if (adjusted != null && (adjusted.x * adjusted.x + adjusted.y * adjusted.y + adjusted.z * adjusted.z) > 0.01f) {
+            normalizeVector(Vector3(adjusted.x, adjusted.y, adjusted.z))
         } else {
             fallbackForward
         }
@@ -7548,9 +7575,10 @@ class VoiceCannonController private constructor(
         private val COLOR_CYAN_GLOW = Color4(0.28f, 0.84f, 0.98f, 1f)
 
         private val RAPID_LETTER_GEOM_STYLE = Text3DStyle(
-            textSizePx = 92f,
-            depthMeters = 0.036f,
+            textSizePx = 88f,
+            depthMeters = 0.032f,
             scaleMeters = 0.00145f,
+            lowPolyFlatSides = true,
         )
 
         private val RAINBOW_RGB_PALETTE = listOf(

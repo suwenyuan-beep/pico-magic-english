@@ -321,8 +321,14 @@ fun SpatialDuelRightOpponentHud(
             withContext(Dispatchers.IO) {
                 runCatching {
                     ctx.assets.open("duel_sprites/${hud.duelEnemyId}_idle.webp").use { stream ->
-                        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                        BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                        val full = BitmapFactory.decodeStream(stream, null, opts) ?: return@use null
+                        val cropSize = minOf(full.width, (full.height * 0.36f).toInt()).coerceAtLeast(32)
+                        val cropX = ((full.width - cropSize) / 2).coerceAtLeast(0)
+                        val cropY = (full.height * 0.04f).toInt().coerceIn(0, (full.height - cropSize).coerceAtLeast(0))
+                        val headBmp = android.graphics.Bitmap.createBitmap(full, cropX, cropY, cropSize, cropSize)
+                        if (headBmp !== full) full.recycle()
+                        headBmp.asImageBitmap()
                     }
                 }.getOrNull()
             }
@@ -775,6 +781,67 @@ fun SpatialAgentPausePanel(
                 text = "↩ 退出",
                 accentColor = EchoColors.InkSecondary,
                 onClick = onExitHome,
+            )
+        }
+    }
+}
+
+/**
+ * Centered eye-level exit confirmation modal for 1v1 Duel. Appears directly in front of the
+ * player without pausing the live duel, letting them either resume or confirm exit to Home.
+ */
+@Composable
+fun SpatialDuelExitConfirmModal(
+    onContinue: () -> Unit,
+    onConfirmExit: () -> Unit,
+) {
+    val panelShape = RoundedCornerShape(28.dp)
+    val bgBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xD8121F3B),
+            Color(0xE8091022),
+        ),
+    )
+    Column(
+        modifier = Modifier
+            .width(420.dp)
+            .clip(panelShape)
+            .background(bgBrush)
+            .border(1.4.dp, Color(0xAAFB7185), panelShape)
+            .padding(horizontal = 26.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        EchoBadgeChip(
+            text = "⚔ 词咒对决",
+            color = Color(0xFFFB7185),
+            backgroundColor = Color(0x28FB7185),
+        )
+        Text(
+            text = "退出本局对决？",
+            color = EchoColors.InkPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "对决仍在进行中，确定要返回主页吗？",
+            color = EchoColors.InkSecondary,
+            fontSize = 14.sp,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            EchoAccentButton(
+                text = "▶ 继续游戏",
+                accentColor = Color(0xFF38BDF8),
+                onClick = onContinue,
+            )
+            EchoSecondaryPill(
+                text = "↩ 确认退出",
+                accentColor = Color(0xFFFB7185),
+                onClick = onConfirmExit,
             )
         }
     }

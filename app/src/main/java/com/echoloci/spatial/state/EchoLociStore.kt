@@ -296,6 +296,7 @@ class EchoLociStore(private val appContext: Context) {
                     val resolved = anchor.resolvedBookId().ifBlank { fallbackBookId }
                     if (anchor.bookId == resolved) anchor else anchor.copy(bookId = resolved)
                 }
+                .toMutableList()
             for (anchor in validAnchors) {
                 val card = mergedCards[anchor.wordId]
                 if (card != null && (!card.inMemoryPalace || !card.isKeyWord)) {
@@ -303,6 +304,24 @@ class EchoLociStore(private val appContext: Context) {
                         inMemoryPalace = true,
                         isKeyWord = true,
                     )
+                }
+            }
+
+            // Fresh-install demo preset: deterministically favorite 50 fixed words per book and
+            // pre-summon 20 varied (color + 2D/3D) Memory Palace cards for immediate showcase.
+            val isFreshNewUser = validAnchors.isEmpty() && persisted.cardsById.values.none { it.isKeyWord }
+            shouldSeedDemoBooksOnFreshInstall = isFreshNewUser
+            var seededInitialBook = false
+            if (isFreshNewUser && resolvedBook != null) {
+                val initialWords = initialWordsByBook[resolvedBook.bookId].orEmpty()
+                if (initialWords.isNotEmpty()) {
+                    applyDemoPalaceSeedForBook(
+                        bookId = resolvedBook.bookId,
+                        words = initialWords,
+                        cardsMap = mergedCards,
+                        anchorsList = validAnchors,
+                    )
+                    seededInitialBook = true
                 }
             }
 
@@ -326,7 +345,7 @@ class EchoLociStore(private val appContext: Context) {
             )
             val discoveredVoices = audioEngine.getAvailableVoices()
 
-            synchronized(stateLock) {
+            val initialSnapshot = synchronized(stateLock) {
                 val cur = _state.value
                 val resolvedScreen = if (cur.screen == AppScreen.WELCOME_FIRST) {
                     initialScreen
@@ -349,6 +368,10 @@ class EchoLociStore(private val appContext: Context) {
                     focusedBookIdInSelector = rolloverSettings.selectedBookId,
                     availableVoices = discoveredVoices,
                 )
+                if (seededInitialBook) snapshotOf(_state.value) else null
+            }
+            if (initialSnapshot != null) {
+                enqueuePersist(initialSnapshot)
             }
 
             // Preload remaining 5 vocabulary books smoothly in background without blocking startup.
@@ -360,6 +383,78 @@ class EchoLociStore(private val appContext: Context) {
         }
     }
 
+    @Volatile
+    private var shouldSeedDemoBooksOnFreshInstall: Boolean = false
+
+    private fun applyDemoPalaceSeedForBook(
+        bookId: String,
+        words: List<WordEntry>,
+        cardsMap: MutableMap<String, FsrsCardState>,
+        anchorsList: MutableList<MemoryAnchorRecord>,
+    ) {
+        if (words.isEmpty()) return
+        val hasExistingAnchors = anchorsList.any { it.resolvedBookId() == bookId }
+        if (hasExistingAnchors) return
+
+        val rng = kotlin.random.Random(bookId.hashCode().toLong() * 31L + 20260618L)
+        val picked50 = words.shuffled(rng).take(50)
+        val nowMs = System.currentTimeMillis()
+        for (entry in picked50) {
+            val prev = cardsMap[entry.id] ?: FsrsCardState(wordId = entry.id)
+            cardsMap[entry.id] = prev.copy(isKeyWord = true)
+        }
+
+        val allColors = PalaceNoteColor.entries
+        val colorOffset = (bookId.hashCode() and 0x7FFFFFFF) % allColors.size
+        val summoned20 = picked50.take(20)
+        summoned20.forEachIndexed { idx, entry ->
+            val prev = cardsMap[entry.id] ?: FsrsCardState(wordId = entry.id)
+            cardsMap[entry.id] = prev.copy(isKeyWord = true, inMemoryPalace = true)
+
+            val isUpperRow = idx < 10
+            val col = if (isUpperRow) idx else idx - 10
+            val azDeg = if (isUpperRow) {
+                -72f + col * 16f
+            } else {
+                -64f + col * 14.2f
+            }
+            val azRad = Math.toRadians(azDeg.toDouble())
+            val radius = if (isUpperRow) {
+                if (col % 2 == 0) 1.84f else 1.96f
+            } else {
+                if (col % 2 == 0) 1.70f else 1.82f
+            }
+            val x = (kotlin.math.sin(azRad) * radius).toFloat()
+            val z = (-kotlin.math.cos(azRad) * radius).toFloat()
+            val y = if (isUpperRow) 1.66f else 1.16f
+
+            // Interleave 3D word cards and 2D flat cards with varied theme colors
+            val noteStyle = if (idx % 2 == 0) {
+                PalaceNoteStyle.PURE_WORD
+            } else {
+                PalaceNoteStyle.FLOATING_CAPSULE
+            }
+            val noteColor = allColors[(idx + (idx / allColors.size) + colorOffset) % allColors.size]
+
+            anchorsList.add(
+                MemoryAnchorRecord(
+                    wordId = entry.id,
+                    anchorUuid = "demo_${bookId}_${entry.id}",
+                    label = "灵感墙面",
+                    x = x,
+                    y = y,
+                    z = z,
+                    placedAtMs = nowMs + idx,
+                    bookId = bookId,
+                    roomId = PalaceRoom.HOME_MR.roomId,
+                    noteStyle = noteStyle,
+                    noteColor = noteColor,
+                    isWallPinned = true,
+                ),
+            )
+        }
+    }
+
     private suspend fun preloadSingleBook(meta: WordPackMeta) {
         val alreadyLoaded = synchronized(stateLock) {
             _state.value.wordsByBook.containsKey(meta.bookId)
@@ -368,9 +463,9 @@ class EchoLociStore(private val appContext: Context) {
         val (loadedMeta, loadedWords) = withContext(Dispatchers.IO) {
             vocabRepository.loadBook(meta)
         }
-        synchronized(stateLock) {
+        val persistSnapshot = synchronized(stateLock) {
             val cur = _state.value
-            if (cur.wordsByBook.containsKey(loadedMeta.bookId)) return
+            if (cur.wordsByBook.containsKey(loadedMeta.bookId)) return@synchronized null
             val nextBooks = cur.books.map { if (it.bookId == loadedMeta.bookId) loadedMeta else it }
             val nextWordsByBook = LinkedHashMap<String, List<WordEntry>>(cur.wordsByBook.size + 1).apply {
                 putAll(cur.wordsByBook)
@@ -390,12 +485,29 @@ class EchoLociStore(private val appContext: Context) {
                     }
                 }
             }
+            val nextAnchors = cur.memoryAnchors.toMutableList()
+            var seeded = false
+            if (shouldSeedDemoBooksOnFreshInstall) {
+                val beforeCount = nextAnchors.size
+                applyDemoPalaceSeedForBook(
+                    bookId = loadedMeta.bookId,
+                    words = loadedWords,
+                    cardsMap = nextCards,
+                    anchorsList = nextAnchors,
+                )
+                seeded = nextAnchors.size > beforeCount
+            }
             _state.value = cur.copy(
                 books = nextBooks,
                 wordsByBook = nextWordsByBook,
                 allWordsById = nextAllById,
                 cardsById = nextCards,
+                memoryAnchors = nextAnchors,
             )
+            if (seeded) snapshotOf(_state.value) else null
+        }
+        if (persistSnapshot != null) {
+            enqueuePersist(persistSnapshot)
         }
     }
 

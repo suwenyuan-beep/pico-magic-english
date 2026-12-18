@@ -504,8 +504,8 @@ object HandGravityGestureMath {
                     y = (left.palm.y + right.palm.y) * 0.5f,
                     z = (left.palm.z + right.palm.z) * 0.5f,
                 )
-                val lDir = computePalmPointDir(left)
-                val rDir = computePalmPointDir(right)
+                val lDir = computeAdjustedPalmAimDir(left)
+                val rDir = computeAdjustedPalmAimDir(right)
                 val combinedDir = when {
                     lDir != null && rDir != null -> AimVec3(
                         lDir.x + rDir.x,
@@ -561,8 +561,41 @@ object HandGravityGestureMath {
             rightGravityFistActive = rightFist,
             rightGravityBlastActive = rightBlast,
             rightPalmOrigin = right?.palm,
-            rightPalmDir = right?.palmNormal ?: fwd,
+            rightPalmDir = right?.let { computeAdjustedPalmAimDir(it) } ?: fwd,
         )
+    }
+
+    /**
+     * Computes the palm launch direction by tilting the outward palm normal [tiltTowardFingerDeg]
+     * degrees toward the hand's finger direction (orthogonalized in the palm plane). Shared by
+     * both single-hand open-palm word blasts and dual-palm Kamehameha so aim matches 100%.
+     */
+    fun computeAdjustedPalmAimDir(
+        sample: HandJointSample,
+        tiltTowardFingerDeg: Float = 10f,
+    ): AimVec3? {
+        val rawNorm = sample.palmNormal ?: return null
+        if (rawNorm.length() <= 0.01f) return null
+        val n = rawNorm.normalized()
+        val tip = sample.middleTip ?: sample.indexTip ?: return n
+        val rawFinger = AimVec3(tip.x - sample.palm.x, tip.y - sample.palm.y, tip.z - sample.palm.z)
+        val dot = rawFinger.dot(n)
+        val tangent = AimVec3(
+            rawFinger.x - n.x * dot,
+            rawFinger.y - n.y * dot,
+            rawFinger.z - n.z * dot,
+        )
+        if (tangent.length() <= 0.01f) return n
+        val t = tangent.normalized()
+        val rad = Math.toRadians(tiltTowardFingerDeg.toDouble())
+        val c = kotlin.math.cos(rad).toFloat()
+        val s = kotlin.math.sin(rad).toFloat()
+        val tilted = AimVec3(
+            n.x * c + t.x * s,
+            n.y * c + t.y * s,
+            n.z * c + t.z * s,
+        )
+        return if (tilted.length() > 0.01f) tilted.normalized() else n
     }
 
     private fun computePalmPointDir(sample: HandJointSample): AimVec3? {

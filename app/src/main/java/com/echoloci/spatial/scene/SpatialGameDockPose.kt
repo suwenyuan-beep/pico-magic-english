@@ -52,7 +52,7 @@ internal object SpatialGameDockPose {
         }
         val pos = Vector3(
             x = headPos.x + fx * FORWARD_DIST_M,
-            y = (headPos.y + HEAD_Y_OFFSET_M).coerceAtLeast(floorY + MIN_FLOOR_CLEARANCE_M),
+            y = headPos.y + HEAD_Y_OFFSET_M,
             z = headPos.z + fz * FORWARD_DIST_M,
         )
         return pos to EulerAngles(PITCH_DEG, yawDeg, 0f)
@@ -73,7 +73,7 @@ internal object SpatialGameDockPose {
         val extraForward = TOAST_FORWARD_DIST_M - FORWARD_DIST_M
         return Vector3(
             x = dockPos.x + fx * extraForward,
-            y = (headY + 0.14f).coerceIn(1.45f, 1.95f),
+            y = headY + 0.14f,
             z = dockPos.z + fz * extraForward,
         ) to EulerAngles(0f, dockYawDeg, 0f)
     }
@@ -114,7 +114,7 @@ internal object SpatialGameDockPose {
         val headY = dockPos.y - HEAD_Y_OFFSET_M
         return Vector3(
             x = dockPos.x + fx * extraForward,
-            y = (headY - 0.02f).coerceIn(1.05f, 1.95f),
+            y = headY - 0.02f,
             z = dockPos.z + fz * extraForward,
         ) to EulerAngles(0f, dockYawDeg, 0f)
     }

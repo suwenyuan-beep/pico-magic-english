@@ -62,7 +62,11 @@ object GlyphOutlineExtractor {
         val result = ArrayList<ContourMeta>()
         val pathMeasure = PathMeasure(path, false)
         val singleContour = Path()
-        val approxError = (flatnessPx * 0.18f).coerceIn(0.18f, 0.45f)
+        val approxError = if (flatnessPx > 2.0f) {
+            (flatnessPx * 0.42f).coerceIn(0.85f, 1.8f)
+        } else {
+            (flatnessPx * 0.18f).coerceIn(0.18f, 0.45f)
+        }
 
         do {
             val length = pathMeasure.length

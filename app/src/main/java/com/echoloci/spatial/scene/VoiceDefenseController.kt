@@ -2,6 +2,12 @@ package com.echoloci.spatial.scene
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.MediaPlayer
 import androidx.annotation.MainThread
@@ -42,13 +48,24 @@ import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
+import com.pico.spatial.core.ecs.resource.MaterialTextureParameter
+import com.pico.spatial.core.ecs.resource.MaterialTextureSampler
+import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.Resource
+import com.pico.spatial.core.ecs.resource.SamplerWrapMode
 import com.pico.spatial.core.ecs.resource.ShapeResource
+import com.pico.spatial.core.ecs.resource.TextureColorSpace
+import com.pico.spatial.core.ecs.resource.TextureCreateOption
+import com.pico.spatial.core.ecs.resource.TextureEncoding
+import com.pico.spatial.core.ecs.resource.TextureMipmapMode
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.EulerAngles
+import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import android.os.SystemClock
 import android.util.Log
@@ -2686,30 +2703,43 @@ class VoiceDefenseController private constructor(
             setName("defense_bullet_${System.nanoTime()}")
         }
         val baseScale = if (text.length <= 8) 0.00145f else (0.00145f * (8f / text.length)).coerceAtLeast(0.00088f)
-        val typeface = Text3DMetallicPalette.resolveTypeface(context, fontStyle)
+        val typeface = Typeface.DEFAULT_BOLD
         val style = if (!isHit) {
             Text3DStyle(
-                textSizePx = 88f,
-                depthMeters = 0.032f,
+                textSizePx = 84f,
+                depthMeters = 0.028f,
                 scaleMeters = baseScale,
                 faceColor = Color4(0.98f, 0.24f, 0.30f, 1f),
                 faceEmissiveColor = Color4(0.95f, 0.16f, 0.22f, 1f),
-                faceEmissiveIntensity = 0.26f,
-                sideColor = Color4(0.28f, 0.06f, 0.08f, 1f),
-                sideEmissiveIntensity = 0.0f,
+                faceEmissiveIntensity = 0.28f,
+                sideColor = Color4(0.42f, 0.08f, 0.12f, 1f),
+                sideEmissiveIntensity = 0.04f,
                 accentGlowColor = COLOR_RED_ALERT,
-                metallic = 0.58f,
-                roughness = 0.22f,
-                sideMetallic = 0.88f,
-                sideRoughness = 0.30f,
+                metallic = 0.08f,
+                roughness = 0.50f,
+                sideMetallic = 0.12f,
+                sideRoughness = 0.56f,
+                lowPolyFlatSides = true,
             )
         } else {
-            Text3DMetallicPalette.buildStyle(
-                textSizePx = 88f,
-                depthMeters = 0.032f,
+            val hitFace = if (isCrit) Color4(1.0f, 0.86f, 0.26f, 1f) else Color4(0.32f, 0.90f, 1.0f, 1f)
+            val hitSide = if (isCrit) Color4(0.46f, 0.32f, 0.08f, 1f) else Color4(0.10f, 0.36f, 0.52f, 1f)
+            Text3DStyle(
+                textSizePx = 84f,
+                depthMeters = 0.028f,
                 scaleMeters = baseScale,
-                requestedColor = latestState.settings.shadowingTextColor,
-                emissiveBoost = if (isCrit) 1.25f else 1.05f,
+                faceColor = hitFace,
+                faceEmissiveColor = hitFace,
+                faceEmissiveIntensity = if (isCrit) 0.34f else 0.28f,
+                sideColor = hitSide,
+                sideEmissiveColor = hitSide,
+                sideEmissiveIntensity = 0.05f,
+                accentGlowColor = if (isCrit) COLOR_GOLD_GLOW else COLOR_CYAN_GLOW,
+                metallic = 0.08f,
+                roughness = 0.50f,
+                sideMetallic = 0.12f,
+                sideRoughness = 0.56f,
+                lowPolyFlatSides = true,
             )
         }
         val created = textFactory.createWordEntity(
@@ -3444,7 +3474,7 @@ class VoiceDefenseController private constructor(
                     countdownNumber = countdownNumber,
                     gameKind = WordGameKind.DUEL,
                     duelEnemyId = profile.id,
-                    duelEnemyName = "$prefix${profile.nameZh}",
+                    duelEnemyName = profile.nameZh,
                     duelEnemyHp = if (isCountingDown) profile.maxHp else duelEngine.enemyHp,
                     duelEnemyMaxHp = if (isCountingDown) profile.maxHp else duelEngine.enemyMaxHp,
                     duelIsBoss = profile.isBoss,
@@ -3645,14 +3675,15 @@ class VoiceDefenseController private constructor(
             scaleMeters = if (isCrit) 0.0020f else 0.00155f,
             faceColor = if (isCrit) Color4(1.0f, 0.92f, 0.48f, 1f) else Color4(0.84f, 0.99f, 1.0f, 1f),
             faceEmissiveColor = if (isCrit) COLOR_GOLD_GLOW else COLOR_CYAN_GLOW,
-            faceEmissiveIntensity = 0.26f,
-            sideColor = if (isCrit) Color4(0.26f, 0.22f, 0.10f, 1f) else Color4(0.18f, 0.26f, 0.30f, 1f),
-            sideEmissiveIntensity = 0.0f,
+            faceEmissiveIntensity = 0.28f,
+            sideColor = if (isCrit) Color4(0.42f, 0.30f, 0.10f, 1f) else Color4(0.14f, 0.34f, 0.44f, 1f),
+            sideEmissiveIntensity = 0.04f,
             accentGlowColor = if (isCrit) COLOR_GOLD_GLOW else COLOR_CYAN_GLOW,
-            metallic = 0.58f,
-            roughness = 0.22f,
-            sideMetallic = 0.88f,
-            sideRoughness = 0.30f,
+            metallic = 0.08f,
+            roughness = 0.50f,
+            sideMetallic = 0.12f,
+            sideRoughness = 0.56f,
+            lowPolyFlatSides = true,
         )
         val created = textFactory.createWordEntity(
             text = text,
@@ -4081,7 +4112,7 @@ class VoiceDefenseController private constructor(
 
     private fun computeControllerWandTipLocal(rightPreferred: Boolean): Pair<Vector3, Int>? {
         val ctrls = runCatching { if (controllerStarted) controllerProvider?.latestData else null }.getOrNull() ?: return null
-        val ordered = if (rightPreferred) listOf(ctrls.right to 1, ctrls.left to -1) else listOf(ctrls.left to -1, ctrls.right to 1)
+        val ordered = listOf(ctrls.right to 1)
         for ((ctrl, side) in ordered) {
             val pos = ctrl?.position ?: continue
             if (!isValidTrackingPos(pos)) continue
@@ -4145,61 +4176,29 @@ class VoiceDefenseController private constructor(
             lastRightWandTipPos = null
         }
 
-        if (leftTip != null) {
-            val prev = lastLeftWandTipPos
-            if (prev != null) {
-                val dx = leftTip.x - prev.x
-                val dy = leftTip.y - prev.y
-                val dz = leftTip.z - prev.z
-                val speed = sqrt(dx * dx + dy * dy + dz * dz) / safeDt
-                if (speed >= WAND_FLICK_SPEED_MPS && flickDetectedSide == 0) {
-                    flickDetectedSide = -1
-                }
-            }
-            lastLeftWandTipPos = leftTip
-        } else {
-            lastLeftWandTipPos = null
-        }
+        lastLeftWandTipPos = null
+        activeWandHandSide = 1
 
-        val resolvedTip: Vector3? = when {
-            flickDetectedSide == 1 && rightTip != null -> {
-                activeWandHandSide = 1
-                rightTip
-            }
-            flickDetectedSide == -1 && leftTip != null -> {
-                activeWandHandSide = -1
-                leftTip
-            }
-            activeWandHandSide == 1 && rightTip != null -> rightTip
-            activeWandHandSide == -1 && leftTip != null -> leftTip
-            rightTip != null -> {
-                activeWandHandSide = 1
-                rightTip
-            }
-            leftTip != null -> {
-                activeWandHandSide = -1
-                leftTip
-            }
-            else -> {
-                val ctrlRes = computeControllerWandTipLocal(rightPreferred = activeWandHandSide >= 0)
-                if (ctrlRes != null) {
-                    val (cTip, cSide) = ctrlRes
-                    val prev = if (cSide >= 0) lastRightWandTipPos else lastLeftWandTipPos
-                    if (prev != null) {
-                        val dx = cTip.x - prev.x
-                        val dy = cTip.y - prev.y
-                        val dz = cTip.z - prev.z
-                        val speed = sqrt(dx * dx + dy * dy + dz * dz) / safeDt
-                        if (speed >= WAND_FLICK_SPEED_MPS) {
-                            flickDetectedSide = cSide
-                        }
+        val resolvedTip: Vector3? = if (rightTip != null) {
+            rightTip
+        } else {
+            val ctrlRes = computeControllerWandTipLocal(rightPreferred = true)
+            if (ctrlRes != null) {
+                val (cTip, _) = ctrlRes
+                val prev = lastRightWandTipPos
+                if (prev != null) {
+                    val dx = cTip.x - prev.x
+                    val dy = cTip.y - prev.y
+                    val dz = cTip.z - prev.z
+                    val speed = sqrt(dx * dx + dy * dy + dz * dz) / safeDt
+                    if (speed >= WAND_FLICK_SPEED_MPS) {
+                        flickDetectedSide = 1
                     }
-                    if (cSide >= 0) lastRightWandTipPos = cTip else lastLeftWandTipPos = cTip
-                    activeWandHandSide = cSide
-                    cTip
-                } else {
-                    null
                 }
+                lastRightWandTipPos = cTip
+                cTip
+            } else {
+                null
             }
         }
 
@@ -4320,6 +4319,225 @@ class VoiceDefenseController private constructor(
         curseBoltResources.clear()
     }
 
+    private fun color4ToArgb(c: Color4, alpha: Int): Int {
+        val r = (c.red.coerceIn(0f, 1f) * 255f).toInt()
+        val g = (c.green.coerceIn(0f, 1f) * 255f).toInt()
+        val b = (c.blue.coerceIn(0f, 1f) * 255f).toInt()
+        return android.graphics.Color.argb(alpha.coerceIn(0, 255), r, g, b)
+    }
+
+    private fun createCurseCrossBeamMesh(): MeshResource {
+        val positions = listOf(
+            // Plane 1: vertical YZ quad along Z [-0.5, +0.5], width Y [-0.5, +0.5]
+            Vector3(0f, -0.5f, -0.5f),
+            Vector3(0f, +0.5f, -0.5f),
+            Vector3(0f, +0.5f, +0.5f),
+            Vector3(0f, -0.5f, +0.5f),
+            // Plane 2: horizontal XZ quad along Z [-0.5, +0.5], width X [-0.5, +0.5]
+            Vector3(-0.5f, 0f, -0.5f),
+            Vector3(+0.5f, 0f, -0.5f),
+            Vector3(+0.5f, 0f, +0.5f),
+            Vector3(-0.5f, 0f, +0.5f),
+        )
+        val normals = listOf(
+            Vector3(1f, 0f, 0f), Vector3(1f, 0f, 0f), Vector3(1f, 0f, 0f), Vector3(1f, 0f, 0f),
+            Vector3(0f, 1f, 0f), Vector3(0f, 1f, 0f), Vector3(0f, 1f, 0f), Vector3(0f, 1f, 0f),
+        )
+        val uvs = listOf(
+            Vector2(0f, 0f), Vector2(1f, 0f), Vector2(1f, 1f), Vector2(0f, 1f),
+            Vector2(0f, 0f), Vector2(1f, 0f), Vector2(1f, 1f), Vector2(0f, 1f),
+        )
+        val indices = listOf(
+            0, 1, 2, 0, 2, 3,
+            4, 5, 6, 4, 6, 7,
+        )
+        val model = MeshModel(
+            positions = positions,
+            triangleIndices = indices,
+            normals = normals,
+            uv0 = uvs,
+        )
+        return MeshResource.createWithMeshModel(model = model, bounds = null, name = "curse_cross_beam_mesh")
+    }
+
+    private fun createCurseUnitQuadMesh(): MeshResource {
+        val positions = listOf(
+            Vector3(-0.5f, -0.5f, 0f),
+            Vector3(+0.5f, -0.5f, 0f),
+            Vector3(+0.5f, +0.5f, 0f),
+            Vector3(-0.5f, +0.5f, 0f),
+        )
+        val normals = List(4) { Vector3(0f, 0f, 1f) }
+        val uvs = listOf(
+            Vector2(0f, 1f),
+            Vector2(1f, 1f),
+            Vector2(1f, 0f),
+            Vector2(0f, 0f),
+        )
+        val indices = listOf(0, 1, 2, 0, 2, 3)
+        val model = MeshModel(
+            positions = positions,
+            triangleIndices = indices,
+            normals = normals,
+            uv0 = uvs,
+        )
+        return MeshResource.createWithMeshModel(model = model, bounds = null, name = "curse_unit_quad_mesh")
+    }
+
+    private fun createCurseBeamTexture(outerColor: Color4, coreColor: Color4): TextureResource {
+        val w = 128
+        val h = 128
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w.toFloat(), 0f,
+                intArrayOf(
+                    color4ToArgb(outerColor, 0),
+                    color4ToArgb(outerColor, 72),
+                    color4ToArgb(outerColor, 205),
+                    color4ToArgb(coreColor, 255),
+                    android.graphics.Color.argb(255, 255, 255, 255),
+                    color4ToArgb(coreColor, 255),
+                    color4ToArgb(outerColor, 205),
+                    color4ToArgb(outerColor, 72),
+                    color4ToArgb(outerColor, 0),
+                ),
+                floatArrayOf(0f, 0.16f, 0.34f, 0.45f, 0.50f, 0.55f, 0.66f, 0.84f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        val tex = TextureResource(
+            bmp,
+            TextureCreateOption().apply {
+                this.name = "curse_soft_beam_tex"
+                textureEncoding = TextureEncoding.SRGB
+                colorSpace = TextureColorSpace.SRGB
+                mipmapMode = TextureMipmapMode.NONE
+            },
+        )
+        bmp.recycle()
+        return tex
+    }
+
+    private fun createCurseMagicCircleTexture(outerColor: Color4, coreColor: Color4): TextureResource {
+        val size = 256
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = size * 0.5f
+        val cy = size * 0.5f
+        val maxR = size * 0.48f
+
+        // Soft outer radial bloom
+        val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx, cy, maxR,
+                intArrayOf(
+                    color4ToArgb(coreColor, 95),
+                    color4ToArgb(outerColor, 75),
+                    color4ToArgb(outerColor, 0),
+                ),
+                floatArrayOf(0.0f, 0.58f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, maxR, bloomPaint)
+
+        // Concentric glowing rings
+        val outerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 7f
+            color = color4ToArgb(outerColor, 235)
+        }
+        canvas.drawCircle(cx, cy, maxR * 0.86f, outerRingPaint)
+        outerRingPaint.strokeWidth = 3.5f
+        outerRingPaint.color = color4ToArgb(coreColor, 245)
+        canvas.drawCircle(cx, cy, maxR * 0.86f, outerRingPaint)
+        canvas.drawCircle(cx, cy, maxR * 0.64f, outerRingPaint)
+
+        // Arcane hexagram (two opposing equilateral triangles)
+        val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
+            color = color4ToArgb(coreColor, 235)
+        }
+        val starR = maxR * 0.78f
+        for (tri in 0 until 2) {
+            val baseAngle = tri * 60.0
+            val path = android.graphics.Path()
+            for (v in 0 until 3) {
+                val a = Math.toRadians(baseAngle + v * 120.0)
+                val px = cx + (cos(a) * starR).toFloat()
+                val py = cy + (sin(a) * starR).toFloat()
+                if (v == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            path.close()
+            canvas.drawPath(path, starPaint)
+        }
+
+        // 12 radial rune tick marks between outer and inner ring
+        val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = android.graphics.Color.argb(240, 255, 255, 255)
+        }
+        for (i in 0 until 12) {
+            val a = Math.toRadians(i * 30.0)
+            val x0 = cx + (cos(a) * maxR * 0.66f).toFloat()
+            val y0 = cy + (sin(a) * maxR * 0.66f).toFloat()
+            val x1 = cx + (cos(a) * maxR * 0.84f).toFloat()
+            val y1 = cy + (sin(a) * maxR * 0.84f).toFloat()
+            canvas.drawLine(x0, y0, x1, y1, tickPaint)
+        }
+
+        val tex = TextureResource(
+            bmp,
+            TextureCreateOption().apply {
+                this.name = "curse_magic_circle_tex"
+                textureEncoding = TextureEncoding.SRGB
+                colorSpace = TextureColorSpace.SRGB
+                mipmapMode = TextureMipmapMode.NONE
+            },
+        )
+        bmp.recycle()
+        return tex
+    }
+
+    private fun createCurseRadialHaloTexture(outerColor: Color4, coreColor: Color4): TextureResource {
+        val size = 192
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val cx = size * 0.5f
+        val cy = size * 0.5f
+        val maxR = size * 0.49f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx, cy, maxR,
+                intArrayOf(
+                    android.graphics.Color.argb(255, 255, 255, 255),
+                    color4ToArgb(coreColor, 235),
+                    color4ToArgb(outerColor, 145),
+                    color4ToArgb(outerColor, 0),
+                ),
+                floatArrayOf(0.0f, 0.24f, 0.58f, 1.0f),
+                Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawCircle(cx, cy, maxR, paint)
+        val tex = TextureResource(
+            bmp,
+            TextureCreateOption().apply {
+                this.name = "curse_radial_halo_tex"
+                textureEncoding = TextureEncoding.SRGB
+                colorSpace = TextureColorSpace.SRGB
+                mipmapMode = TextureMipmapMode.NONE
+            },
+        )
+        bmp.recycle()
+        return tex
+    }
+
     private fun castHiddenHarryPotterCurse(curse: HiddenCurseType) {
         clearCurseLightning()
         if (!rootEntity.valid || duelEngine.phase != VoiceDefensePhase.PLAYING) return
@@ -4341,35 +4559,55 @@ class VoiceDefenseController private constructor(
             store.audioEngine.playDefenseHit(true, duelStandee?.rootEntity, 10)
         }
 
-        val segCount = 8
-        val outerMat = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(curse.outerColor)
-            setOpacity(0.92f)
-            setDepthWrite(false)
-            setApplyToneMapping(false)
-        }.also { curseBoltResources.add(it) }
-        val coreMat = UnlitMaterial.create(BlendingMode.OPAQUE).apply {
-            setBaseColor(curse.coreColor)
-            setApplyToneMapping(false)
-        }.also { curseBoltResources.add(it) }
-        val outerMesh = MeshResource.createBox(Vector3(1f, 1f, 1f), 0f).also { curseBoltResources.add(it) }
-        val coreMesh = MeshResource.createBox(Vector3(1f, 1f, 1f), 0f).also { curseBoltResources.add(it) }
+        // Multi-layer volumetric magic spell VFX:
+        // 1) Cross-quad feathered Gaussian beam (white-hot core -> spell aura -> soft alpha fade)
+        // 2) Rotating arcane rune circle + soft radial flare at wand muzzle & opponent impact
+        // 3) 3 energy pulse rings surging forward along the beam
+        // 4) 2 smooth phase-driven helical plasma arcs wrapping the main beam
+        val crossBeamMesh = createCurseCrossBeamMesh().also { curseBoltResources.add(it) }
+        val unitQuadMesh = createCurseUnitQuadMesh().also { curseBoltResources.add(it) }
+        val beamTex = createCurseBeamTexture(curse.outerColor, curse.coreColor).also { curseBoltResources.add(it) }
+        val haloTex = createCurseRadialHaloTexture(curse.outerColor, curse.coreColor).also { curseBoltResources.add(it) }
 
-        val outerSegs = ArrayList<Entity>(segCount)
-        val coreSegs = ArrayList<Entity>(segCount)
-        for (i in 0 until segCount) {
-            val oEnt = ModelEntity(outerMesh, outerMat).apply { setName("curse_bolt_outer_$i") }
-            val cEnt = ModelEntity(coreMesh, coreMat).apply { setName("curse_bolt_core_$i") }
-            rootEntity.addChild(oEnt)
-            rootEntity.addChild(cEnt)
-            outerSegs.add(oEnt)
-            coreSegs.add(cEnt)
-            curseBoltEntities.add(oEnt)
-            curseBoltEntities.add(cEnt)
+        val clampSampler = MaterialTextureSampler().apply {
+            sWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
+            tWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
+        }
+        fun makeAdditiveUnlit(tex: TextureResource): UnlitMaterial =
+            UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+                setBaseColor(Color4.WHITE)
+                setBaseColorTextureParameter(MaterialTextureParameter(tex, clampSampler))
+                setCullingMode(MaterialCullingMode.NONE)
+                setDepthWrite(false)
+                setApplyToneMapping(false)
+            }.also { curseBoltResources.add(it) }
+
+        val beamMat = makeAdditiveUnlit(beamTex)
+        val haloMat = makeAdditiveUnlit(haloTex)
+
+        val mainBeamOuter = ModelEntity(crossBeamMesh, beamMat).apply { setName("curse_main_beam_outer") }
+        val mainBeamCore = ModelEntity(crossBeamMesh, beamMat).apply { setName("curse_main_beam_core") }
+        val muzzleHalo = ModelEntity(unitQuadMesh, haloMat).apply { setName("curse_muzzle_halo") }
+        val impactHalo = ModelEntity(unitQuadMesh, haloMat).apply { setName("curse_impact_halo") }
+        listOf(mainBeamOuter, mainBeamCore, muzzleHalo, impactHalo).forEach {
+            rootEntity.addChild(it)
+            curseBoltEntities.add(it)
         }
 
-        val outerThick = if (curse.instantKill) 0.044f else 0.028f
-        val coreThick = if (curse.instantKill) 0.018f else 0.011f
+        val helixSegsPerStrand = 9
+        val helixStrands = 2
+        val helixSegEntities = ArrayList<Entity>(helixSegsPerStrand * helixStrands)
+        for (i in 0 until helixSegsPerStrand * helixStrands) {
+            val segEnt = ModelEntity(crossBeamMesh, beamMat).apply { setName("curse_helix_seg_$i") }
+            rootEntity.addChild(segEnt)
+            curseBoltEntities.add(segEnt)
+            helixSegEntities.add(segEnt)
+        }
+
+        val outerBeamWidth = if (curse.instantKill) 0.34f else 0.22f
+        val coreBeamWidth = if (curse.instantKill) 0.14f else 0.095f
+        val helixWidth = if (curse.instantKill) 0.072f else 0.052f
+        val helixRadius = if (curse.instantKill) 0.14f else 0.095f
 
         duelPoseOverride = DuelCharacterPose.HIT
         duelPoseOverrideSec = curse.durationSec + 0.4f
@@ -4382,7 +4620,7 @@ class VoiceDefenseController private constructor(
         )
         syncHud(
             force = true,
-            bannerOverride = "${curse.labelZh} 禁咒闪电直击 ${profile.nameZh}！",
+            bannerOverride = "${curse.labelZh} 禁咒魔光直击 ${profile.nameZh}！",
         )
 
         activeCurseJob = scope.launch(Dispatchers.Main.immediate) {
@@ -4392,52 +4630,111 @@ class VoiceDefenseController private constructor(
             var lastSparkWallMs = startWallMs
             var lastHpUiWallMs = 0L
             var armorBrokenMidCurse = false
-            val pts = Array(segCount + 1) { Vector3(0f, 0f, 0f) }
 
             while (!disposed && active && isDuelRun) {
                 val nowWallMs = SystemClock.elapsedRealtime()
                 val elapsedMs = nowWallMs - startWallMs
                 if (elapsedMs >= totalMs) break
+                val elapsedSec = elapsedMs / 1000f
                 val frac = (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
-                val startPos = resolveWandOriginPos()
-                val jitterAmp = if (curse.instantKill) 0.14f else 0.09f
-                pts[0] = startPos
-                pts[segCount] = hitCenter
-                for (i in 1 until segCount) {
-                    val t = i.toFloat() / segCount.toFloat()
-                    val bx = startPos.x + (hitCenter.x - startPos.x) * t
-                    val by = startPos.y + (hitCenter.y - startPos.y) * t
-                    val bz = startPos.z + (hitCenter.z - startPos.z) * t
-                    val env = sin(t * PI).toFloat()
-                    pts[i] = Vector3(
-                        bx + (kotlin.random.Random.nextFloat() * 2f - 1f) * jitterAmp * env,
-                        by + (kotlin.random.Random.nextFloat() * 2f - 1f) * jitterAmp * env,
-                        bz + (kotlin.random.Random.nextFloat() * 2f - 1f) * jitterAmp * 0.5f * env,
-                    )
+                // Smooth ramp-in (first 12%) and fade-out (last 18%) so beam swells & dissolves gracefully
+                val envScale = when {
+                    frac < 0.12f -> (frac / 0.12f).coerceIn(0.15f, 1f)
+                    frac > 0.82f -> ((1f - frac) / 0.18f).coerceIn(0.05f, 1f)
+                    else -> 1f
                 }
 
-                for (i in 0 until segCount) {
-                    val p0 = pts[i]
-                    val p1 = pts[i + 1]
-                    val dx = p1.x - p0.x
-                    val dy = p1.y - p0.y
-                    val dz = p1.z - p0.z
-                    val len = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.01f)
-                    val mid = Vector3((p0.x + p1.x) * 0.5f, (p0.y + p1.y) * 0.5f, (p0.z + p1.z) * 0.5f)
-                    val horiz = sqrt(dx * dx + dz * dz).coerceAtLeast(1e-4f)
-                    val yawDeg = (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat()
-                    val pitchDeg = (-atan2(dy.toDouble(), horiz.toDouble()) * 180.0 / PI).toFloat()
-                    val rot = EulerAngles(pitchDeg, yawDeg, 0f)
-                    val pulse = 0.85f + 0.35f * kotlin.random.Random.nextFloat()
-                    outerSegs[i].takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
-                        setPosition(mid)
-                        setEulerAngles(rot)
-                        setScaleVector(Vector3(outerThick * pulse, outerThick * pulse, len + 0.02f))
-                    }
-                    coreSegs[i].takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
-                        setPosition(mid)
-                        setEulerAngles(rot)
-                        setScaleVector(Vector3(coreThick, coreThick, len + 0.02f))
+                val startPos = resolveWandOriginPos()
+                val dirX = hitCenter.x - startPos.x
+                val dirY = hitCenter.y - startPos.y
+                val dirZ = hitCenter.z - startPos.z
+                val totalLen = sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ).coerceAtLeast(0.05f)
+                val fx = dirX / totalLen
+                val fy = dirY / totalLen
+                val fz = dirZ / totalLen
+
+                // Orthonormal basis (right, up) perpendicular to beam direction
+                val rxRaw = -fz
+                val rzRaw = fx
+                val rLen = sqrt(rxRaw * rxRaw + rzRaw * rzRaw).coerceAtLeast(1e-4f)
+                val rx = rxRaw / rLen
+                val rz = rzRaw / rLen
+                val ux = fy * rz
+                val uy = fz * rx - fx * rz
+                val uz = -fy * rx
+
+                val horizLen = sqrt(dirX * dirX + dirZ * dirZ).coerceAtLeast(1e-4f)
+                val beamYaw = (atan2(dirX.toDouble(), dirZ.toDouble()) * 180.0 / PI).toFloat()
+                val beamPitch = (-atan2(dirY.toDouble(), horizLen.toDouble()) * 180.0 / PI).toFloat()
+                val beamMid = Vector3(
+                    (startPos.x + hitCenter.x) * 0.5f,
+                    (startPos.y + hitCenter.y) * 0.5f,
+                    (startPos.z + hitCenter.z) * 0.5f,
+                )
+                val breath = 0.92f + 0.12f * sin(elapsedSec * 22f)
+                val spinDeg = (elapsedSec * 220f) % 360f
+
+                // 1) Main feathered volumetric cross-quad beam (outer aura + inner white-hot core)
+                mainBeamOuter.takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
+                    setPosition(beamMid)
+                    setEulerAngles(EulerAngles(beamPitch, beamYaw, spinDeg * 0.35f))
+                    setScaleVector(Vector3(outerBeamWidth * envScale * breath, outerBeamWidth * envScale * breath, totalLen))
+                }
+                mainBeamCore.takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
+                    setPosition(beamMid)
+                    setEulerAngles(EulerAngles(beamPitch, beamYaw, -spinDeg * 0.5f + 45f))
+                    setScaleVector(Vector3(coreBeamWidth * envScale, coreBeamWidth * envScale, totalLen))
+                }
+
+                // 2) Soft radial flare at right-hand wand muzzle & opponent impact
+                val muzzleHaloS = (if (curse.instantKill) 0.44f else 0.32f) * envScale * breath
+                muzzleHalo.takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
+                    setPosition(startPos)
+                    setEulerAngles(EulerAngles(beamPitch, beamYaw, 0f))
+                    setScaleVector(Vector3(muzzleHaloS, muzzleHaloS, 1f))
+                }
+                val impactHaloS = (if (curse.instantKill) 0.92f else 0.64f) * envScale * (0.90f + 0.16f * sin(elapsedSec * 26f))
+                impactHalo.takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
+                    setPosition(hitCenter)
+                    setEulerAngles(EulerAngles(beamPitch, beamYaw, 0f))
+                    setScaleVector(Vector3(impactHaloS, impactHaloS, 1f))
+                }
+
+                // 3) 2 smooth phase-driven helical plasma strands wrapping around the beam
+                var segIdx = 0
+                for (strand in 0 until helixStrands) {
+                    val phaseBase = strand * PI.toFloat() - elapsedSec * 15f
+                    var prevPt: Vector3? = null
+                    for (s in 0..helixSegsPerStrand) {
+                        val t = s.toFloat() / helixSegsPerStrand.toFloat()
+                        val env = sin(t * PI).toFloat()
+                        val ang = t * (4.0 * PI).toFloat() + phaseBase
+                        val rad = helixRadius * env * envScale
+                        val cx = cos(ang) * rad
+                        val sy = sin(ang) * rad
+                        val curPt = Vector3(
+                            startPos.x + dirX * t + rx * cx + ux * sy,
+                            startPos.y + dirY * t + uy * sy,
+                            startPos.z + dirZ * t + rz * cx + uz * sy,
+                        )
+                        val p0 = prevPt
+                        if (p0 != null && segIdx < helixSegEntities.size) {
+                            val sdx = curPt.x - p0.x
+                            val sdy = curPt.y - p0.y
+                            val sdz = curPt.z - p0.z
+                            val sLen = sqrt(sdx * sdx + sdy * sdy + sdz * sdz).coerceAtLeast(0.01f)
+                            val sHoriz = sqrt(sdx * sdx + sdz * sdz).coerceAtLeast(1e-4f)
+                            val sYaw = (atan2(sdx.toDouble(), sdz.toDouble()) * 180.0 / PI).toFloat()
+                            val sPitch = (-atan2(sdy.toDouble(), sHoriz.toDouble()) * 180.0 / PI).toFloat()
+                            val sMid = Vector3((p0.x + curPt.x) * 0.5f, (p0.y + curPt.y) * 0.5f, (p0.z + curPt.z) * 0.5f)
+                            helixSegEntities[segIdx].takeIf { it.valid }?.components?.get<TransformComponent>()?.apply {
+                                setPosition(sMid)
+                                setEulerAngles(EulerAngles(sPitch, sYaw, 0f))
+                                setScaleVector(Vector3(helixWidth * envScale, helixWidth * envScale, sLen + 0.025f))
+                            }
+                            segIdx++
+                        }
+                        prevPt = curPt
                     }
                 }
 

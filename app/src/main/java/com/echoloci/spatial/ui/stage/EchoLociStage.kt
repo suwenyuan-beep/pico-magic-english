@@ -311,6 +311,16 @@ fun EchoLociStage(
     var textStylePickerOpen by remember(state.screen) { mutableStateOf(false) }
     val latestTextStylePickerOpen by rememberUpdatedState(textStylePickerOpen)
     var textStylePausedShadowing by remember(state.screen) { mutableStateOf(false) }
+    var duelExitConfirmOpen by remember(state.screen) { mutableStateOf(false) }
+    val latestDuelExitConfirmOpen by rememberUpdatedState(duelExitConfirmOpen)
+    LaunchedEffect(state.screen, state.voiceDefenseHud.phase) {
+        if (state.screen != AppScreen.VOICE_DEFENSE ||
+            state.voiceDefenseHud.phase == com.echoloci.spatial.model.VoiceDefensePhase.GAME_OVER ||
+            state.voiceDefenseHud.phase == com.echoloci.spatial.model.VoiceDefensePhase.READY
+        ) {
+            duelExitConfirmOpen = false
+        }
+    }
     var masteredOrbHovered by remember(state.screen) { mutableStateOf(false) }
     var activeHomeTab by remember { mutableStateOf(HomeMainTab.HOME) }
 
@@ -357,7 +367,7 @@ fun EchoLociStage(
         (!isHomeScreen || activeHomeTab == HomeMainTab.HOME)
     val latestShow3DStage by rememberUpdatedState(show3DStage)
 
-    LaunchedEffect(environmentPickerOpen, textStylePickerOpen, readingSettingsOpen, activeHomeTab, foregroundActive, state, controllers.initialized) {
+    LaunchedEffect(environmentPickerOpen, textStylePickerOpen, readingSettingsOpen, duelExitConfirmOpen, activeHomeTab, foregroundActive, state, controllers.initialized) {
         if (controllers.initialized) {
             controllers.sceneController?.setStageLayerVisible(show3DStage)
             controllers.attachmentsRef?.let { atts ->
@@ -367,6 +377,7 @@ fun EchoLociStage(
                     environmentPickerOpen = environmentPickerOpen,
                     textStylePickerOpen = textStylePickerOpen,
                     readingSettingsOpen = readingSettingsOpen,
+                    duelExitConfirmOpen = duelExitConfirmOpen,
                     coordinateOffset = coordinateOffset,
                     controllers = controllers,
                     attachments = atts,
@@ -748,6 +759,7 @@ fun EchoLociStage(
                                 environmentPickerOpen = environmentPickerOpen,
                                 textStylePickerOpen = textStylePickerOpen,
                                 readingSettingsOpen = readingSettingsOpen,
+                                duelExitConfirmOpen = duelExitConfirmOpen,
                                 coordinateOffset = coordinateOffset,
                                 controllers = controllers,
                                 attachments = atts,
@@ -1261,11 +1273,25 @@ fun EchoLociStage(
                                 visible = false,
                             )
                         } else {
-                            syncPanelVisibility(
-                                attachments = atts,
-                                id = PANEL_BOTTOM_DOCK,
-                                visible = false,
-                            )
+                            if (latestDuelExitConfirmOpen) {
+                                val (confirmPos, confirmRot) = com.echoloci.spatial.scene.SpatialGameDockPose.computeCenterSettlementPoseFromDock(
+                                    dockPos = hudPos,
+                                    dockYawDeg = hudRot.yaw,
+                                )
+                                syncPanelVisibility(
+                                    attachments = atts,
+                                    id = PANEL_BOTTOM_DOCK,
+                                    visible = true,
+                                    position = confirmPos,
+                                    eulerAngles = confirmRot,
+                                )
+                            } else {
+                                syncPanelVisibility(
+                                    attachments = atts,
+                                    id = PANEL_BOTTOM_DOCK,
+                                    visible = false,
+                                )
+                            }
                             val (leftPos, leftRot) = voiceDefenseCtrl.getArenaSideHudPose()
                             syncPanelVisibility(
                                 attachments = atts,
@@ -1330,11 +1356,25 @@ fun EchoLociStage(
                                 visible = false,
                             )
                         } else {
-                            syncPanelVisibility(
-                                attachments = atts,
-                                id = PANEL_BOTTOM_DOCK,
-                                visible = false,
-                            )
+                            if (latestDuelExitConfirmOpen) {
+                                val (confirmPos, confirmRot) = com.echoloci.spatial.scene.SpatialGameDockPose.computeCenterSettlementPoseFromDock(
+                                    dockPos = hudPos,
+                                    dockYawDeg = hudRot.yaw,
+                                )
+                                syncPanelVisibility(
+                                    attachments = atts,
+                                    id = PANEL_BOTTOM_DOCK,
+                                    visible = true,
+                                    position = confirmPos,
+                                    eulerAngles = confirmRot,
+                                )
+                            } else {
+                                syncPanelVisibility(
+                                    attachments = atts,
+                                    id = PANEL_BOTTOM_DOCK,
+                                    visible = false,
+                                )
+                            }
                             val (arenaHudPos, arenaHudRot) = voiceDefenseCtrl.getArenaSideHudPose()
                             syncPanelVisibility(
                                 attachments = atts,
@@ -1415,6 +1455,7 @@ fun EchoLociStage(
             environmentPickerOpen = environmentPickerOpen,
             textStylePickerOpen = textStylePickerOpen,
             readingSettingsOpen = readingSettingsOpen,
+            duelExitConfirmOpen = duelExitConfirmOpen,
             coordinateOffset = coordinateOffset,
             controllers = controllers,
             attachments = attachments,
@@ -1434,6 +1475,7 @@ fun EchoLociStage(
                 environmentPickerOpen = environmentPickerOpen,
                 textStylePickerOpen = textStylePickerOpen,
                 readingSettingsOpen = readingSettingsOpen,
+                duelExitConfirmOpen = duelExitConfirmOpen,
                 coordinateOffset = coordinateOffset,
                 controllers = controllers,
                 attachments = attachments,
@@ -1967,6 +2009,14 @@ fun EchoLociStage(
                                     onRestartAgent = { store.requestVoiceAgentRestart() },
                                     onExitHome = { store.returnFromImmersive() },
                                 )
+                            } else if (s.screen == AppScreen.VOICE_DEFENSE && duelExitConfirmOpen) {
+                                SpatialDuelExitConfirmModal(
+                                    onContinue = { duelExitConfirmOpen = false },
+                                    onConfirmExit = {
+                                        duelExitConfirmOpen = false
+                                        store.returnFromImmersive()
+                                    },
+                                )
                             } else if (agentPaused) {
                                 SpatialAgentPausePanel(
                                     stage = s.voiceAgentHud.stage,
@@ -2194,7 +2244,7 @@ fun EchoLociStage(
                             if (defensePlaying) {
                                 SpatialDuelRightOpponentHud(
                                     state = s,
-                                    onExitHome = { store.returnFromImmersive() },
+                                    onExitHome = { duelExitConfirmOpen = true },
                                 )
                             } else {
                                 Spacer(modifier = Modifier.size(1.dp))
@@ -3703,6 +3753,7 @@ private fun syncStageState(
     environmentPickerOpen: Boolean,
     textStylePickerOpen: Boolean = false,
     readingSettingsOpen: Boolean = false,
+    duelExitConfirmOpen: Boolean = false,
     coordinateOffset: Vector3,
     controllers: StageControllersHolder,
     attachments: SpatialViewAttachments,
@@ -3845,9 +3896,11 @@ private fun syncStageState(
         !voiceCannonEnded &&
         !voiceCannonPaused &&
         !state.voiceAgentHud.isCountingDown
+    val voiceDefenseExitConfirm = voiceDefenseInActivePlay && !voiceDefenseEnded && duelExitConfirmOpen
     val bottomDockVisible = foregroundActive &&
         (state.screen == AppScreen.SHADOWING_STUDY ||
             voiceDefenseEnded ||
+            voiceDefenseExitConfirm ||
             voiceCannonEnded ||
             voiceCannonPaused ||
             voiceCannonPlaying ||
@@ -4002,7 +4055,7 @@ private fun syncStageState(
     val (bottomDockPos, bottomDockRot) = when {
         inClassroomStudy -> boardPos(0f, 1.18f, -0.62f) to EulerAngles(-32f, classroomYawDeg, 0f)
         agentCardDockPose != null -> agentCardDockPose
-        voiceDefenseEnded || voiceCannonEnded || voiceCannonPaused -> com.echoloci.spatial.scene.SpatialGameDockPose.computeCenterSettlementPoseFromDock(
+        voiceDefenseEnded || voiceDefenseExitConfirm || voiceCannonEnded || voiceCannonPaused -> com.echoloci.spatial.scene.SpatialGameDockPose.computeCenterSettlementPoseFromDock(
             dockPos = rawGameDockPos,
             dockYawDeg = rawGameDockRot.yaw,
         )

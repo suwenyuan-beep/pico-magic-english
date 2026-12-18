@@ -39,6 +39,7 @@ data class Text3DStyle(
     val roughness: Float = 0.44f,
     val sideMetallic: Float = 0.85f,
     val sideRoughness: Float = 0.34f,
+    val lowPolyFlatSides: Boolean = false,
 )
 
 /**
@@ -78,6 +79,7 @@ class SpatialText3DMeshFactory(
         val depthMeters: Float,
         val scaleMeters: Float,
         val typefaceHash: Int,
+        val lowPolyFlatSides: Boolean = false,
     )
 
     /**
@@ -96,6 +98,7 @@ class SpatialText3DMeshFactory(
             depthMeters = style.depthMeters,
             scaleMeters = style.scaleMeters,
             typefaceHash = typeface.hashCode(),
+            lowPolyFlatSides = style.lowPolyFlatSides,
         )
         findCachedMesh(key)?.let {
             return PreparedText3D(
@@ -109,6 +112,7 @@ class SpatialText3DMeshFactory(
             text = text,
             textSizePx = style.textSizePx,
             typeface = typeface,
+            flatnessPx = if (style.lowPolyFlatSides) 2.8f else 1.6f,
         )
         if (polygons.isEmpty()) return null
 
@@ -118,6 +122,7 @@ class SpatialText3DMeshFactory(
             scaleMeters = style.scaleMeters,
             centerXY = true,
             invertY = true,
+            bevelSides = !style.lowPolyFlatSides,
         )
         val capGeom = split.caps
         if (capGeom.positions.size < 9 || capGeom.indices.size < 3 ||
@@ -149,6 +154,7 @@ class SpatialText3DMeshFactory(
             depthMeters = style.depthMeters,
             scaleMeters = style.scaleMeters,
             typefaceHash = prepared.typefaceHash,
+            lowPolyFlatSides = style.lowPolyFlatSides,
         )
         val built = findCachedMesh(key)
             ?: prepared.split?.let { uploadAndCacheMesh(key, it) }
@@ -174,6 +180,7 @@ class SpatialText3DMeshFactory(
             depthMeters = style.depthMeters,
             scaleMeters = style.scaleMeters,
             typefaceHash = prepared.typefaceHash,
+            lowPolyFlatSides = style.lowPolyFlatSides,
         )
         return findCachedMesh(key) ?: prepared.split?.let { uploadAndCacheMesh(key, it) }
     }
@@ -196,6 +203,7 @@ class SpatialText3DMeshFactory(
             depthMeters = style.depthMeters,
             scaleMeters = style.scaleMeters,
             typefaceHash = typeface.hashCode(),
+            lowPolyFlatSides = style.lowPolyFlatSides,
         )
         findCachedMesh(key)?.let { return it }
 

@@ -106,6 +106,7 @@ fun buildSplitExtrudedGeometry(
     scaleMeters: Float = 0.0018f,
     centerXY: Boolean = true,
     invertY: Boolean = true,
+    bevelSides: Boolean = true,
 ): SplitExtrudedGeometry {
     val built = buildExtrudedGeometryInternal(
         polygons = polygons,
@@ -114,6 +115,7 @@ fun buildSplitExtrudedGeometry(
         centerXY = centerXY,
         invertY = invertY,
         split = true,
+        bevelSides = bevelSides,
     )
     return built.splitResult
 }
@@ -172,6 +174,7 @@ private fun buildExtrudedGeometryInternal(
     centerXY: Boolean,
     invertY: Boolean,
     split: Boolean,
+    bevelSides: Boolean = true,
 ): InternalExtrusionOutput {
     if (polygons.isEmpty() || !depthMeters.isFinite() || !scaleMeters.isFinite() ||
         depthMeters <= 0f || scaleMeters <= 0f
@@ -362,31 +365,43 @@ private fun buildExtrudedGeometryInternal(
                 accumU += edgeLen
                 val u1 = accumU / uvScale
 
-                // 45°-tilted smooth rim normals catch crisp continuous metallic edge highlights
-                val abNx = anx * 0.68f
-                val abNy = any * 0.68f
-                val bbNx = bnx * 0.68f
-                val bbNy = bny * 0.68f
+                if (!bevelSides) {
+                    // Lightweight single-band flat side quad (67% fewer side triangles for real-time mini-games)
+                    val nx = edgeNx[i]
+                    val ny = edgeNy[i]
+                    val s0 = sideStream.addVertex(a.x, a.y, +halfDepth, nx, ny, 0f, u0, 1.0f)
+                    val s1 = sideStream.addVertex(b.x, b.y, +halfDepth, nx, ny, 0f, u1, 1.0f)
+                    val s2 = sideStream.addVertex(a.x, a.y, -halfDepth, nx, ny, 0f, u0, 0.0f)
+                    val s3 = sideStream.addVertex(b.x, b.y, -halfDepth, nx, ny, 0f, u1, 0.0f)
+                    sideStream.indices.add(s0); sideStream.indices.add(s2); sideStream.indices.add(s3)
+                    sideStream.indices.add(s0); sideStream.indices.add(s3); sideStream.indices.add(s1)
+                } else {
+                    // 45°-tilted smooth rim normals catch crisp continuous metallic edge highlights
+                    val abNx = anx * 0.68f
+                    val abNy = any * 0.68f
+                    val bbNx = bnx * 0.68f
+                    val bbNy = bny * 0.68f
 
-                // Band 1: Front 45° beveled metallic rim (+halfDepth -> +frontMidZ)
-                val f0 = sideStream.addVertex(a.x, a.y, +halfDepth, abNx, abNy, +0.733f, u0, 1.0f)
-                val f1 = sideStream.addVertex(b.x, b.y, +halfDepth, bbNx, bbNy, +0.733f, u1, 1.0f)
-                val fm0 = sideStream.addVertex(a.x, a.y, frontMidZ, anx, any, 0f, u0, 0.86f)
-                val fm1 = sideStream.addVertex(b.x, b.y, frontMidZ, bnx, bny, 0f, u1, 0.86f)
-                sideStream.indices.add(f0); sideStream.indices.add(fm0); sideStream.indices.add(fm1)
-                sideStream.indices.add(f0); sideStream.indices.add(fm1); sideStream.indices.add(f1)
+                    // Band 1: Front 45° beveled metallic rim (+halfDepth -> +frontMidZ)
+                    val f0 = sideStream.addVertex(a.x, a.y, +halfDepth, abNx, abNy, +0.733f, u0, 1.0f)
+                    val f1 = sideStream.addVertex(b.x, b.y, +halfDepth, bbNx, bbNy, +0.733f, u1, 1.0f)
+                    val fm0 = sideStream.addVertex(a.x, a.y, frontMidZ, anx, any, 0f, u0, 0.86f)
+                    val fm1 = sideStream.addVertex(b.x, b.y, frontMidZ, bnx, bny, 0f, u1, 0.86f)
+                    sideStream.indices.add(f0); sideStream.indices.add(fm0); sideStream.indices.add(fm1)
+                    sideStream.indices.add(f0); sideStream.indices.add(fm1); sideStream.indices.add(f1)
 
-                // Band 2: Main extruded side wall (+frontMidZ -> -backMidZ)
-                val bm0 = sideStream.addVertex(a.x, a.y, backMidZ, anx, any, 0f, u0, 0.14f)
-                val bm1 = sideStream.addVertex(b.x, b.y, backMidZ, bnx, bny, 0f, u1, 0.14f)
-                sideStream.indices.add(fm0); sideStream.indices.add(bm0); sideStream.indices.add(bm1)
-                sideStream.indices.add(fm0); sideStream.indices.add(bm1); sideStream.indices.add(fm1)
+                    // Band 2: Main extruded side wall (+frontMidZ -> -backMidZ)
+                    val bm0 = sideStream.addVertex(a.x, a.y, backMidZ, anx, any, 0f, u0, 0.14f)
+                    val bm1 = sideStream.addVertex(b.x, b.y, backMidZ, bnx, bny, 0f, u1, 0.14f)
+                    sideStream.indices.add(fm0); sideStream.indices.add(bm0); sideStream.indices.add(bm1)
+                    sideStream.indices.add(fm0); sideStream.indices.add(bm1); sideStream.indices.add(fm1)
 
-                // Band 3: Back 45° beveled metallic rim (-backMidZ -> -halfDepth)
-                val bk0 = sideStream.addVertex(a.x, a.y, -halfDepth, abNx, abNy, -0.733f, u0, 0.0f)
-                val bk1 = sideStream.addVertex(b.x, b.y, -halfDepth, bbNx, bbNy, -0.733f, u1, 0.0f)
-                sideStream.indices.add(bm0); sideStream.indices.add(bk0); sideStream.indices.add(bk1)
-                sideStream.indices.add(bm0); sideStream.indices.add(bk1); sideStream.indices.add(bm1)
+                    // Band 3: Back 45° beveled metallic rim (-backMidZ -> -halfDepth)
+                    val bk0 = sideStream.addVertex(a.x, a.y, -halfDepth, abNx, abNy, -0.733f, u0, 0.0f)
+                    val bk1 = sideStream.addVertex(b.x, b.y, -halfDepth, bbNx, bbNy, -0.733f, u1, 0.0f)
+                    sideStream.indices.add(bm0); sideStream.indices.add(bk0); sideStream.indices.add(bk1)
+                    sideStream.indices.add(bm0); sideStream.indices.add(bk1); sideStream.indices.add(bm1)
+                }
             }
         }
     }
