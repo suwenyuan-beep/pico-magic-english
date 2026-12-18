@@ -4223,6 +4223,11 @@ class VoiceCannonController private constructor(
 
             // Active flight (finger-gun bullet, Kamehameha torrent letter, or gravity-blasted ammo)
             fl.flightAgeSec += dt
+            if (fl.isKamehameha && fl.flightAgeSec >= 3.0f) {
+                destroyEntitySafely(fl.entity)
+                iter.remove()
+                continue
+            }
             fl.x += fl.vx * dt
             fl.y += fl.vy * dt
             fl.z += fl.vz * dt
@@ -4285,17 +4290,21 @@ class VoiceCannonController private constructor(
                 continue
             }
 
-            // Missed letter smoothly transitions into 30s zero-G floating space debris (available for right-hand fist gravity!)
-            val distFromHeadSq = (fl.x - headPos.x) * (fl.x - headPos.x) +
-                (fl.y - headPos.y) * (fl.y - headPos.y) +
-                (fl.z - headPos.z) * (fl.z - headPos.z)
-            if (fl.flightAgeSec >= 0.95f || distFromHeadSq >= 4.2f * 4.2f) {
-                fl.isFloatingIdle = true
-                fl.isGravityBlasted = false
-                fl.floatingAgeSec = 0f
-                fl.vx *= 0.10f
-                fl.vy *= 0.10f
-                fl.vz *= 0.10f
+            // Missed finger-gun letters smoothly transition into 30s zero-G floating space debris
+            // (available for right-hand fist gravity). Kamehameha letters fly straight through like
+            // Word Cannon projectiles without hovering at 4.2m or being pulled by gravity.
+            if (!fl.isKamehameha) {
+                val distFromHeadSq = (fl.x - headPos.x) * (fl.x - headPos.x) +
+                    (fl.y - headPos.y) * (fl.y - headPos.y) +
+                    (fl.z - headPos.z) * (fl.z - headPos.z)
+                if (fl.flightAgeSec >= 0.95f || distFromHeadSq >= 4.2f * 4.2f) {
+                    fl.isFloatingIdle = true
+                    fl.isGravityBlasted = false
+                    fl.floatingAgeSec = 0f
+                    fl.vx *= 0.10f
+                    fl.vy *= 0.10f
+                    fl.vz *= 0.10f
+                }
             }
 
             fl.entity.components.get<TransformComponent>()?.apply {
